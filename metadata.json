@@ -1,0 +1,6 @@
+{
+  "name": "Master Icon Library",
+  "description": "A minimal, component-driven developer platform and icon discovery system with dual-style outline and solid SVG icons, live customization, and instant SVG, HTML, and React export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
