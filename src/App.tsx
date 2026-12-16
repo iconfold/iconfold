@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { BlogView } from './components/BlogView';
+import { DocPageId } from './components/docs/docsData';
 import { DocsView } from './components/DocsView';
 import { DonateDialog } from './components/DonateDialog';
 import { ExplorerView } from './components/ExplorerView';
@@ -7,7 +9,6 @@ import { Header } from './components/Header';
 import { IconDetailDrawer } from './components/IconDetailDrawer';
 import { PreviewView } from './components/PreviewView';
 import { PricingView } from './components/PricingView';
-import { QuickSearchDialog } from './components/QuickSearchDialog';
 import { SubscribeDialog, SubscribeDialogMode } from './components/SubscribeDialog';
 import { ToastContainer, ToastItem } from './components/ui/Toast';
 import { ICONS } from './data/icons';
@@ -72,6 +73,9 @@ export default function App() {
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [donateOpen, setDonateOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [selectedBlogPostId, setSelectedBlogPostId] = useState<string | null>(null);
+  const [docTarget, setDocTarget] = useState<{ id: DocPageId; nonce: number } | null>(null);
+  const [activeDocPage, setActiveDocPage] = useState<DocPageId>('introduction');
 
   const tierCounts = useMemo(() => getTierCounts(ICONS), []);
 
@@ -115,6 +119,22 @@ export default function App() {
 
   const handleNavigate = useCallback((nextRoute: AppRoute) => {
     setRoute(nextRoute);
+    if (nextRoute === 'blog') {
+      setSelectedBlogPostId(null);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenDocPage = useCallback((docPageId: DocPageId) => {
+    setActiveDocPage(docPageId);
+    setDocTarget((prev) => ({ id: docPageId, nonce: (prev?.nonce ?? 0) + 1 }));
+    setRoute('docs');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenBlog = useCallback((postId: string | null = null) => {
+    setSelectedBlogPostId(postId);
+    setRoute('blog');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -169,12 +189,22 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--fg)]">
       <Header
         activeRoute={route}
+        activeDocPage={activeDocPage}
         onNavigate={handleNavigate}
+        onOpenDocPage={handleOpenDocPage}
+        onOpenBlog={handleOpenBlog}
         onSelectCategory={handleBrowseCategory}
         theme={theme}
         onToggleTheme={toggleTheme}
         userRole={subscription.role}
-        onOpenSearch={() => setQuickSearchOpen(true)}
+        customization={customization}
+        searchOpen={quickSearchOpen}
+        initialSearchQuery={query}
+        onToggleSearch={(open) =>
+          setQuickSearchOpen((prev) => (typeof open === 'boolean' ? open : !prev))
+        }
+        onSelectIcon={(icon) => setSelectedIcon(icon)}
+        onSearchInExplorer={handleSearchInExplorer}
         onOpenSubscribe={(mode) => handleOpenSubscribe(undefined, undefined, mode)}
         onOpenDonate={() => setDonateOpen(true)}
       />
@@ -228,6 +258,17 @@ export default function App() {
             onChangeIntegrationFormat={setIntegrationFormat}
             onNavigate={handleNavigate}
             onNotify={notify}
+            targetPage={docTarget}
+            onActivePageChange={setActiveDocPage}
+          />
+        )}
+
+        {route === 'blog' && (
+          <BlogView
+            selectedPostId={selectedBlogPostId}
+            onSelectPost={setSelectedBlogPostId}
+            onNavigate={handleNavigate}
+            onOpenDocPage={handleOpenDocPage}
           />
         )}
       </main>
@@ -247,15 +288,6 @@ export default function App() {
         onSelectIcon={(icon) => setSelectedIcon(icon)}
         onSelectCategory={handleBrowseCategory}
         onNotify={notify}
-      />
-
-      <QuickSearchDialog
-        open={quickSearchOpen}
-        initialQuery={query}
-        customization={customization}
-        onClose={() => setQuickSearchOpen(false)}
-        onSelectIcon={(icon) => setSelectedIcon(icon)}
-        onSearchInExplorer={handleSearchInExplorer}
       />
 
       <SubscribeDialog

@@ -21,7 +21,7 @@ export interface SubscriptionState {
 
 export type SortOrder = 'a-z' | 'z-a' | 'category' | 'newest';
 
-export type AppRoute = 'explorer' | 'preview' | 'pricing' | 'docs';
+export type AppRoute = 'explorer' | 'preview' | 'pricing' | 'docs' | 'blog';
 
 export type IntegrationFormat =
   | 'web'

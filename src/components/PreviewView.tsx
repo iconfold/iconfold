@@ -8,8 +8,16 @@ import {
   IconDefinition,
   IconStyle,
 } from '../types/icon';
+import {
+  USE_CASE_MEDIUMS,
+  UseCaseMedium,
+  isMediumVisible,
+} from '../utils/useCaseShowcase';
 import { IconGlyph } from './IconGlyph';
 import { Button } from './ui/Button';
+import { ApparelShowcase } from './usecase/ApparelShowcase';
+import { PackagingShowcase } from './usecase/PackagingShowcase';
+import { PrintShowcase } from './usecase/PrintShowcase';
 
 interface PreviewViewProps {
   customization: IconCustomization;
@@ -42,6 +50,7 @@ export const PreviewView: React.FC<PreviewViewProps> = ({
 }) => {
   const [previewSize, setPreviewSize] = useState<number>(18);
   const [activeNavItem, setActiveNavItem] = useState<string>('layout-grid');
+  const [selectedMedium, setSelectedMedium] = useState<UseCaseMedium>('all');
 
   const byName = useMemo(() => new Map(ICONS.map((icon) => [icon.name, icon])), []);
   const getIcon = (name: string): IconDefinition => byName.get(name) ?? ICONS[0];
@@ -89,84 +98,157 @@ export const PreviewView: React.FC<PreviewViewProps> = ({
   ];
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 md:px-6 lg:px-8 py-8 space-y-6">
+    <div className="mx-auto max-w-[1440px] px-4 md:px-6 lg:px-8 py-8 space-y-8">
       {/* Header & Live Style Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-2">
-        <div className="space-y-2">
-          <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.025em] text-[var(--fg)]">
-            UI Component Preview
-          </h1>
-          <p className="font-sans text-[15px] font-normal text-[var(--fg-secondary)]">
-            Test your icon corner geometry, style weight, and optical sizing inside real interface layouts. Click any icon to inspect.
-          </p>
+      <div className="space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-2">
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.025em] text-[var(--fg)] text-balance">
+              Use Cases Across Mediums
+            </h1>
+            <p className="font-sans text-[15px] font-normal text-[var(--fg-secondary)] max-w-2xl">
+              Preview how corner geometry, stroke weight, and icon styles perform across apparel, print layouts, physical packaging, and digital product UI. Click any icon to inspect.
+            </p>
+          </div>
+
+          <Button variant="outline" size="sm" onClick={() => onNavigate('explorer')}>
+            <span>Open Explorer</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Button>
         </div>
 
-        <Button variant="outline" size="sm" onClick={() => onNavigate('explorer')}>
-          <span>Open Explorer</span>
-          <ArrowRight size={14} aria-hidden="true" />
-        </Button>
-      </div>
+        {/* Medium Filter Tabs */}
+        <div
+          role="tablist"
+          aria-label="Filter use cases by medium"
+          className="inline-flex flex-wrap items-center rounded-[20px] sm:rounded-full bg-[var(--surface-secondary)] p-1 gap-0.5"
+        >
+          {USE_CASE_MEDIUMS.map((medium) => {
+            const active = selectedMedium === medium.id;
+            return (
+              <button
+                key={medium.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedMedium(medium.id)}
+                className={`px-3.5 py-1.5 text-[13px] rounded-full whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  active
+                    ? 'nav-active-gradient font-semibold text-[var(--fg)]'
+                    : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {medium.label}
+              </button>
+            );
+          })}
+        </div>
 
-      {/* Live Preview Controls */}
-      <div className="rounded-[24px] bg-[var(--surface)] p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Live Preview Controls */}
+        <div className="rounded-[24px] bg-[var(--surface)] p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center rounded-full bg-[var(--surface-secondary)] p-1 gap-0.5">
+              {CORNERS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onChangeCustomization({ ...customization, corner: c.id })}
+                  className={`px-3.5 py-1.5 text-[13px] rounded-full whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    customization.corner === c.id
+                      ? 'nav-active-gradient font-semibold text-[var(--fg)]'
+                      : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="inline-flex flex-wrap items-center rounded-full bg-[var(--surface-secondary)] p-1 gap-0.5">
+              {STYLES.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => onChangeCustomization({ ...customization, style: st.id })}
+                  className={`px-3.5 py-1.5 text-[13px] rounded-full whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    customization.style === st.id
+                      ? 'nav-active-gradient font-semibold text-[var(--fg)]'
+                      : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="inline-flex items-center rounded-full bg-[var(--surface-secondary)] p-1 gap-0.5">
-            {CORNERS.map((c) => (
+            {[16, 18, 20, 24].map((sz) => (
               <button
-                key={c.id}
+                key={sz}
                 type="button"
-                onClick={() => onChangeCustomization({ ...customization, corner: c.id })}
-                className={`px-3.5 py-1.5 text-[13px] rounded-full cursor-pointer transition-colors ${
-                  customization.corner === c.id
+                onClick={() => setPreviewSize(sz)}
+                className={`px-3 py-1.5 text-[13px] font-mono rounded-full tabular-nums whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  previewSize === sz
                     ? 'nav-active-gradient font-semibold text-[var(--fg)]'
                     : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
                 }`}
               >
-                {c.label}
+                {sz}px
               </button>
             ))}
           </div>
-
-          <div className="inline-flex flex-wrap items-center rounded-full bg-[var(--surface-secondary)] p-1 gap-0.5">
-            {STYLES.map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => onChangeCustomization({ ...customization, style: st.id })}
-                className={`px-3.5 py-1.5 text-[13px] rounded-full cursor-pointer transition-colors ${
-                  customization.style === st.id
-                    ? 'nav-active-gradient font-semibold text-[var(--fg)]'
-                    : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="inline-flex items-center rounded-full bg-[var(--surface-secondary)] p-1 gap-0.5">
-          {[16, 18, 20, 24].map((sz) => (
-            <button
-              key={sz}
-              type="button"
-              onClick={() => setPreviewSize(sz)}
-              className={`px-3 py-1.5 text-[13px] font-mono rounded-full tabular-nums cursor-pointer transition-colors ${
-                previewSize === sz
-                  ? 'nav-active-gradient font-semibold text-[var(--fg)]'
-                  : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
-              }`}
-            >
-              {sz}px
-            </button>
-          ))}
         </div>
       </div>
 
-      {/* Realistic App Shell Preview */}
-      <div className="rounded-[24px] bg-[var(--surface)] shadow-sm overflow-hidden">
-        {/* Mock Browser / App Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--surface-elevated)] px-5 py-3.5">
+      {isMediumVisible(selectedMedium, 'apparel') && (
+        <ApparelShowcase
+          customization={customization}
+          previewSize={previewSize}
+          getIcon={getIcon}
+          onSelectIcon={onSelectIcon}
+        />
+      )}
+
+      {isMediumVisible(selectedMedium, 'print') && (
+        <PrintShowcase
+          customization={customization}
+          getIcon={getIcon}
+          onSelectIcon={onSelectIcon}
+        />
+      )}
+
+      {isMediumVisible(selectedMedium, 'packaging') && (
+        <PackagingShowcase
+          customization={customization}
+          previewSize={previewSize}
+          getIcon={getIcon}
+          onSelectIcon={onSelectIcon}
+        />
+      )}
+
+      {isMediumVisible(selectedMedium, 'product') && (
+        <section aria-labelledby="usecase-product-heading" className="space-y-4">
+          <div className="space-y-1">
+            <h2
+              id="usecase-product-heading"
+              className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[var(--fg)]"
+            >
+              04. Digital Product UI
+            </h2>
+            <div className="flex flex-wrap items-center gap-2 text-[13px] font-normal text-[var(--fg-secondary)]">
+              <span>SaaS Dashboards</span>
+              <span aria-hidden="true">·</span>
+              <span>Navigation &amp; Toolbars</span>
+              <span aria-hidden="true">·</span>
+              <span>Fintech Cards</span>
+            </div>
+          </div>
+
+          {/* Realistic App Shell Preview */}
+          <div className="rounded-[24px] bg-[var(--surface)] shadow-sm overflow-hidden">
+            {/* Mock Browser / App Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--surface-elevated)] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -359,6 +441,8 @@ export const PreviewView: React.FC<PreviewViewProps> = ({
           </div>
         </div>
       </div>
+        </section>
+      )}
     </div>
   );
 };

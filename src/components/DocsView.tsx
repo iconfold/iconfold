@@ -44,6 +44,8 @@ interface DocsViewProps {
   onChangeIntegrationFormat: (format: IntegrationFormat) => void;
   onNavigate: (route: AppRoute) => void;
   onNotify: (message: string, detail?: string) => void;
+  targetPage?: { id: DocPageId; nonce: number } | null;
+  onActivePageChange?: (pageId: DocPageId) => void;
 }
 
 export const DocsView: React.FC<DocsViewProps> = ({
@@ -52,8 +54,10 @@ export const DocsView: React.FC<DocsViewProps> = ({
   onChangeIntegrationFormat,
   onNavigate,
   onNotify,
+  targetPage,
+  onActivePageChange,
 }) => {
-  const [activePage, setActivePage] = useState<DocPageId>('introduction');
+  const [activePage, setActivePage] = useState<DocPageId>(targetPage?.id ?? 'introduction');
   const [docSearch, setDocSearch] = useState('');
   const [pkgManager, setPkgManager] = useState<PackageManager>('npm');
   const [webMode, setWebMode] = useState<'svg' | 'html'>('svg');
@@ -70,6 +74,20 @@ export const DocsView: React.FC<DocsViewProps> = ({
   const currentPage = DOC_PAGES[pageIndex] ?? DOC_PAGES[0];
   const prevPage = pageIndex > 0 ? DOC_PAGES[pageIndex - 1] : null;
   const nextPage = pageIndex < DOC_PAGES.length - 1 ? DOC_PAGES[pageIndex + 1] : null;
+
+  useEffect(() => {
+    if (targetPage) {
+      setActivePage(targetPage.id);
+      const meta = DOC_PAGES.find((p) => p.id === targetPage.id);
+      if (meta?.formatTarget) {
+        onChangeIntegrationFormat(meta.formatTarget);
+      }
+    }
+  }, [targetPage, onChangeIntegrationFormat]);
+
+  useEffect(() => {
+    onActivePageChange?.(activePage);
+  }, [activePage, onActivePageChange]);
 
   useEffect(() => {
     setActiveSubsection(currentPage.subsections[0]?.id ?? '');

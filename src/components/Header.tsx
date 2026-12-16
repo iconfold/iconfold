@@ -3,6 +3,8 @@ import {
   ArrowRight,
   BookOpen,
   ChevronDown,
+  Code2,
+  Cpu,
   Crown,
   Heart,
   KeyRound,
@@ -11,36 +13,70 @@ import {
   Menu,
   Moon,
   Search,
+  SquareTerminal,
   Sun,
   X,
 } from 'lucide-react';
+import { BLOG_POSTS } from '../data/blogPosts';
 import { ICON_CATEGORIES, ICONS } from '../data/icons';
-import { AppRoute, IconCategory, UserRole } from '../types/icon';
+import { AppRoute, IconCategory, IconCustomization, IconDefinition, UserRole } from '../types/icon';
+import { filterAndSortIcons } from '../utils/iconFilter';
 import { getMegaMenuCategories } from '../utils/megamenu';
+import { BlogIllustration } from './BlogView';
+import { DocPageId } from './docs/docsData';
 import { IconGlyph } from './IconGlyph';
+import { MonkeyLogo } from './MonkeyLogo';
 import { SubscribeDialogMode } from './SubscribeDialog';
 import { Button } from './ui/Button';
 
 interface HeaderProps {
   activeRoute: AppRoute;
+  activeDocPage?: DocPageId;
   onNavigate: (route: AppRoute) => void;
+  onOpenDocPage: (docPageId: DocPageId) => void;
+  onOpenBlog: (postId?: string | null) => void;
   onSelectCategory: (category: IconCategory | 'All') => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   userRole: UserRole;
-  onOpenSearch: () => void;
+  customization: IconCustomization;
+  searchOpen: boolean;
+  initialSearchQuery?: string;
+  onToggleSearch: (open?: boolean) => void;
+  onSelectIcon: (icon: IconDefinition) => void;
+  onSearchInExplorer: (query: string) => void;
   onOpenSubscribe: (mode?: SubscribeDialogMode) => void;
   onOpenDonate: () => void;
 }
 
+const FORMAT_INTEGRATION_LINKS: Array<{
+  id: string;
+  docPage: DocPageId;
+  label: string;
+  icon: React.ReactNode;
+}> = [
+  { id: 'format-all', docPage: 'format-web', label: 'All Formats', icon: <Layers size={16} aria-hidden="true" /> },
+  { id: 'format-react', docPage: 'format-react', label: 'React & Next.js', icon: <Code2 size={16} aria-hidden="true" /> },
+  { id: 'format-vue', docPage: 'format-vue', label: 'Vue & Svelte', icon: <Code2 size={16} aria-hidden="true" /> },
+  { id: 'integration-cli', docPage: 'integration-cli', label: 'CLI Workflow', icon: <SquareTerminal size={16} aria-hidden="true" /> },
+  { id: 'integration-mcp', docPage: 'integration-mcp', label: 'MCP Server', icon: <Cpu size={16} aria-hidden="true" /> },
+];
+
 export const Header: React.FC<HeaderProps> = ({
   activeRoute,
   onNavigate,
+  onOpenDocPage,
+  onOpenBlog,
   onSelectCategory,
   theme,
   onToggleTheme,
   userRole,
-  onOpenSearch,
+  customization,
+  searchOpen,
+  initialSearchQuery = '',
+  onToggleSearch,
+  onSelectIcon,
+  onSearchInExplorer,
   onOpenSubscribe,
   onOpenDonate,
 }) => {
@@ -49,19 +85,39 @@ export const Header: React.FC<HeaderProps> = ({
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
   const [mobileResourcesOpen, setMobileResourcesOpen] = useState(false);
+  const [searchText, setSearchText] = useState(initialSearchQuery);
 
   const megaMenuRef = useRef<HTMLDivElement>(null);
   const resourcesMenuRef = useRef<HTMLDivElement>(null);
+  const navSearchRef = useRef<HTMLDivElement>(null);
+  const mobileSearchRef = useRef<HTMLDivElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const desktopSearchInputRef = useRef<HTMLInputElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
   const megaHoverOpenedAtRef = useRef<number>(0);
   const resourcesHoverOpenedAtRef = useRef<number>(0);
   const closeMegaTimerRef = useRef<number | null>(null);
   const closeResourcesTimerRef = useRef<number | null>(null);
+
+  const featuredBlogPost = BLOG_POSTS[0];
 
   const byName = useMemo(() => new Map(ICONS.map((icon) => [icon.name, icon])), []);
   const { items: popularCategories, leftColumn, rightColumn } = useMemo(
     () => getMegaMenuCategories(ICONS, ICON_CATEGORIES, 10),
     [],
   );
+
+  const searchMatches = useMemo(
+    () =>
+      filterAndSortIcons(ICONS, {
+        query: searchText,
+        category: 'All',
+        sortBy: 'a-z',
+        tier: 'all',
+      }),
+    [searchText],
+  );
+  const visibleSearchMatches = searchMatches.slice(0, 9);
 
   useEffect(() => {
     return () => {
@@ -71,7 +127,23 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!megaMenuOpen && !resourcesOpen) return;
+    if (searchOpen) {
+      setSearchText(initialSearchQuery);
+      setMegaMenuOpen(false);
+      setResourcesOpen(false);
+      setMobileMenuOpen(false);
+      window.requestAnimationFrame(() => {
+        if (window.innerWidth >= 1024) {
+          desktopSearchInputRef.current?.focus();
+        } else {
+          mobileSearchInputRef.current?.focus();
+        }
+      });
+    }
+  }, [searchOpen, initialSearchQuery]);
+
+  useEffect(() => {
+    if (!megaMenuOpen && !resourcesOpen && !searchOpen) return;
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as Node;
       if (megaMenuOpen && megaMenuRef.current && !megaMenuRef.current.contains(target)) {
@@ -80,11 +152,20 @@ export const Header: React.FC<HeaderProps> = ({
       if (resourcesOpen && resourcesMenuRef.current && !resourcesMenuRef.current.contains(target)) {
         setResourcesOpen(false);
       }
+      if (
+        searchOpen &&
+        (!navSearchRef.current || !navSearchRef.current.contains(target)) &&
+        (!mobileSearchRef.current || !mobileSearchRef.current.contains(target)) &&
+        (!searchButtonRef.current || !searchButtonRef.current.contains(target))
+      ) {
+        onToggleSearch(false);
+      }
     };
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMegaMenuOpen(false);
         setResourcesOpen(false);
+        if (searchOpen) onToggleSearch(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -93,20 +174,46 @@ export const Header: React.FC<HeaderProps> = ({
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [megaMenuOpen, resourcesOpen]);
+  }, [megaMenuOpen, resourcesOpen, searchOpen, onToggleSearch]);
 
-  const handleNav = (route: AppRoute) => {
-    onNavigate(route);
+  const closeAllDropdowns = () => {
     setMegaMenuOpen(false);
     setResourcesOpen(false);
     setMobileMenuOpen(false);
   };
 
+  const handleNav = (route: AppRoute) => {
+    onNavigate(route);
+    closeAllDropdowns();
+    if (searchOpen) onToggleSearch(false);
+  };
+
+  const handleOpenDoc = (docPageId: DocPageId) => {
+    onOpenDocPage(docPageId);
+    closeAllDropdowns();
+    if (searchOpen) onToggleSearch(false);
+  };
+
+  const handleOpenBlogPost = (postId: string | null = null) => {
+    onOpenBlog(postId);
+    closeAllDropdowns();
+    if (searchOpen) onToggleSearch(false);
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSearchInExplorer(searchText);
+    onToggleSearch(false);
+  };
+
+  const handlePickSearchedIcon = (icon: IconDefinition) => {
+    onSelectIcon(icon);
+    onToggleSearch(false);
+  };
+
   const handlePickCategory = (category: IconCategory | 'All') => {
     onSelectCategory(category);
-    setMegaMenuOpen(false);
-    setResourcesOpen(false);
-    setMobileMenuOpen(false);
+    closeAllDropdowns();
   };
 
   const handleMegaMouseEnter = () => {
@@ -165,50 +272,40 @@ export const Header: React.FC<HeaderProps> = ({
     });
   };
 
-  const resourceItems = [
+  const quickAccessLinks = [
     {
-      id: 'all-icons',
-      title: 'Icon Explorer',
-      description: `Browse all ${ICONS.length} Free & PRO icons`,
-      icon: <Layers size={15} aria-hidden="true" />,
+      id: 'quick-explorer',
+      label: 'Icon Explorer',
+      icon: <Layers size={16} aria-hidden="true" />,
       action: () => handlePickCategory('All'),
     },
     {
-      id: 'ui-examples',
-      title: 'UI Component Examples',
-      description: 'Test stroke, corner, and size in real interfaces',
-      icon: <LayoutGrid size={15} aria-hidden="true" />,
+      id: 'quick-examples',
+      label: 'Use Case',
+      icon: <LayoutGrid size={16} aria-hidden="true" />,
       action: () => handleNav('preview'),
     },
     {
-      id: 'dev-docs',
-      title: 'CLI & MCP Integration',
-      description: 'Setup guides for 11 target frameworks',
-      icon: <BookOpen size={15} aria-hidden="true" />,
-      action: () => handleNav('docs'),
+      id: 'quick-docs',
+      label: 'Documentation',
+      icon: <BookOpen size={16} aria-hidden="true" />,
+      action: () => handleOpenDoc('introduction'),
     },
     {
-      id: 'license-key',
-      title: userRole === 'pro' ? 'PRO Subscription' : 'Activate License Key',
-      description:
-        userRole === 'pro'
-          ? 'Manage your active PRO access'
-          : 'Unlock PRO icons & styles with your key',
-      icon: <KeyRound size={15} aria-hidden="true" />,
+      id: 'quick-key',
+      label: userRole === 'pro' ? 'PRO Access' : 'Activate Key',
+      icon: <KeyRound size={16} aria-hidden="true" />,
       action: () => {
-        setResourcesOpen(false);
-        setMobileMenuOpen(false);
+        closeAllDropdowns();
         onOpenSubscribe(userRole === 'pro' ? 'subscribe' : 'key');
       },
     },
     {
-      id: 'support-project',
-      title: 'Support & Donate',
-      description: 'Back ongoing open-source icon releases',
-      icon: <Heart size={15} aria-hidden="true" />,
+      id: 'quick-donate',
+      label: 'Support & Donate',
+      icon: <Heart size={16} aria-hidden="true" />,
       action: () => {
-        setResourcesOpen(false);
-        setMobileMenuOpen(false);
+        closeAllDropdowns();
         onOpenDonate();
       },
     },
@@ -243,41 +340,118 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-[var(--bg)]/85 backdrop-blur-md">
-      <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between lg:grid lg:grid-cols-[1fr_auto_1fr] gap-2 xl:gap-4 px-3 sm:px-4 md:px-6 xl:px-8">
-        {/* Zone 1: Brand Logo & Wordmark (IconFold) */}
+      <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between xl:grid xl:grid-cols-[1fr_auto_1fr] gap-2 xl:gap-4 px-3 sm:px-4 md:px-6 xl:px-8">
+        {/* Zone 1: Brand Logo & Wordmark (manusiamonyet) */}
         <a
           href="#explorer"
           onClick={(e) => {
             e.preventDefault();
             handleNav('explorer');
           }}
-          className="inline-flex lg:justify-self-start min-w-0 items-center gap-2 sm:gap-2.5 text-[17px] sm:text-[18px] font-semibold tracking-tight text-[var(--fg)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-full px-1 py-0.5"
+          className="inline-flex xl:justify-self-start min-w-0 items-center gap-2 sm:gap-2.5 text-[17px] sm:text-[18px] font-semibold tracking-tight text-[var(--fg)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-full px-1 py-0.5"
         >
-          <svg
-            width="26"
-            height="26"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
+          <MonkeyLogo
+            size={26}
             className="h-[24px] w-[24px] sm:h-[26px] sm:w-[26px] shrink-0 text-[var(--fg)]"
-          >
-            <path
-              d="M6 2.5H14.5V7.5C14.5 8.88 15.62 10 17 10H21.5V18C21.5 19.93 19.93 21.5 18 21.5H6C4.07 21.5 2.5 19.93 2.5 18V6C2.5 4.07 4.07 2.5 6 2.5Z"
-              fill="currentColor"
-            />
-            <path
-              d="M15.6 2.8L21.2 8.4H17C16.23 8.4 15.6 7.77 15.6 7V2.8Z"
-              fill="currentColor"
-              fillOpacity="0.4"
-            />
-            <rect x="6.5" y="7.5" width="4" height="4" rx="1.2" fill="var(--bg)" />
-            <rect x="6.5" y="13.2" width="4" height="4" rx="1.2" fill="var(--bg)" fillOpacity="0.65" />
-            <rect x="12.2" y="13.2" width="4.8" height="4" rx="1.2" fill="var(--bg)" />
-          </svg>
-          <span>IconFold</span>
+          />
+          <span>manusiamonyet</span>
         </a>
 
-        {/* Zone 2: Centered Floating Pill Navigation (Borderless) */}
+        {/* Zone 2: Centered Floating Pill Navigation or Inline Search (Borderless) */}
+        {searchOpen ? (
+          <div
+            ref={navSearchRef}
+            className="hidden lg:block xl:justify-self-center relative"
+          >
+            <form
+              onSubmit={handleSearchSubmit}
+              role="search"
+              aria-label="Navbar icon search"
+              className="flex items-center gap-2 rounded-full bg-[var(--surface-secondary)]/95 dark:bg-[var(--surface)] px-3.5 py-1.5 h-[44px] w-[390px] xl:w-[440px] shadow-2xs"
+            >
+              <Search size={16} aria-hidden="true" className="shrink-0 text-[var(--fg-secondary)]" />
+              <input
+                ref={desktopSearchInputRef}
+                type="text"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder={`Search ${ICONS.length} icons...`}
+                aria-label="Search icons in navbar"
+                className="flex-1 min-w-0 bg-transparent text-sm font-normal text-[var(--fg)] placeholder:text-[var(--fg-muted)] focus:outline-none"
+              />
+              <span className="shrink-0 text-xs font-mono font-normal text-[var(--fg-secondary)] tabular-nums">
+                {searchMatches.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => onToggleSearch(false)}
+                aria-label="Close navbar search"
+                title="Close search (Esc)"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-secondary)] hover:text-[var(--fg)] hover:bg-[var(--surface-elevated)] dark:hover:bg-[var(--surface-secondary)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </form>
+
+            {/* Live Quick Results Popover Anchored Below Navlink Frame */}
+            <div
+              role="region"
+              aria-label="Icon search results"
+              className="absolute left-1/2 -translate-x-1/2 top-full pt-3 w-[520px] max-w-[calc(100vw-2rem)] z-50"
+            >
+              <div className="rounded-[24px] bg-[var(--surface-elevated)] shadow-2xl p-3 space-y-2.5">
+                {visibleSearchMatches.length > 0 ? (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {visibleSearchMatches.map((icon) => (
+                      <button
+                        key={icon.name}
+                        type="button"
+                        onClick={() => handlePickSearchedIcon(icon)}
+                        className="group flex items-center gap-2.5 rounded-[14px] bg-[var(--surface-secondary)]/65 hover:bg-[var(--surface-secondary)] px-2.5 py-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-[var(--fg)]">
+                          <IconGlyph
+                            icon={icon}
+                            styleType={customization.style}
+                            corner={customization.corner}
+                            size={16}
+                            strokeWidth={customization.strokeWidth}
+                          />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-medium text-[var(--fg)] truncate">
+                            {icon.displayName}
+                          </span>
+                          <span className="block text-xs font-mono font-normal text-[var(--fg-secondary)] truncate">
+                            {icon.category}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-[18px] bg-[var(--surface-secondary)]/60 py-6 text-center text-sm font-normal text-[var(--fg-secondary)]">
+                    No icons matched "{searchText}". Try another keyword.
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSearchInExplorer(searchText);
+                    onToggleSearch(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-full bg-[var(--surface-secondary)]/80 hover:bg-[var(--surface-secondary)] px-4 py-2 text-[13px] font-semibold text-[var(--fg)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                >
+                  <span>
+                    View {searchMatches.length} {searchMatches.length === 1 ? 'result' : 'results'} in Explorer
+                  </span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
         <nav
           aria-label="Primary navigation"
           className="hidden lg:flex lg:justify-self-center items-center gap-0.5 rounded-full bg-[var(--surface-secondary)]/85 dark:bg-[var(--surface)] px-1.5 xl:px-2 py-1.5"
@@ -335,7 +509,6 @@ export const Header: React.FC<HeaderProps> = ({
                             aria-hidden="true"
                             className="w-full h-full text-[var(--fg)]"
                           >
-                            {/* Drafting Grid Dots & Lines */}
                             <rect
                               x="14"
                               y="10"
@@ -352,7 +525,6 @@ export const Header: React.FC<HeaderProps> = ({
                               strokeWidth="1"
                               strokeDasharray="2 2"
                             />
-                            {/* Precision Custom Vector Curve + Anchor Handles */}
                             <path
                               d="M27 56C27 36 46 24 64 28"
                               stroke="currentColor"
@@ -372,7 +544,6 @@ export const Header: React.FC<HeaderProps> = ({
                             <rect x="24" y="53" width="6" height="6" rx="2" fill="currentColor" />
                             <circle cx="64" cy="28" r="3" fill="currentColor" />
 
-                            {/* Crafted Icon Output Tiles */}
                             <rect
                               x="92"
                               y="12"
@@ -465,7 +636,7 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Example (UI Preview) */}
+          {/* Use Case (UI Preview) */}
           <a
             href="#preview"
             onClick={(e) => {
@@ -479,7 +650,7 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
             }`}
           >
-            Example
+            Use Case
           </a>
 
           {/* Pricing */}
@@ -499,7 +670,7 @@ export const Header: React.FC<HeaderProps> = ({
             Pricing
           </a>
 
-          {/* Resources + Dropdown */}
+          {/* Resources + 3-Column Megamenu (Format, Integrations, 1 Illustrated Blog) */}
           <div
             ref={resourcesMenuRef}
             className="relative"
@@ -512,7 +683,7 @@ export const Header: React.FC<HeaderProps> = ({
               aria-expanded={resourcesOpen}
               aria-haspopup="true"
               className={`inline-flex items-center gap-1 xl:gap-1.5 rounded-full px-2.5 xl:px-4 py-1.5 text-sm xl:text-[15px] whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                resourcesOpen
+                resourcesOpen || activeRoute === 'blog'
                   ? 'bg-[var(--surface-elevated)] dark:bg-[var(--surface-secondary)] font-semibold text-[var(--fg)] shadow-2xs'
                   : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
               }`}
@@ -528,30 +699,89 @@ export const Header: React.FC<HeaderProps> = ({
             {resourcesOpen && (
               <div
                 role="region"
-                aria-label="Developer and design resources"
-                className="absolute left-1/2 -translate-x-1/2 top-full pt-3 w-[340px] z-50"
+                aria-label="Blog, formats, integrations, and quick access"
+                className="absolute left-1/2 -translate-x-1/2 top-full pt-3 w-[700px] max-w-[calc(100vw-2rem)] z-50"
               >
-                <div className="rounded-[24px] bg-[var(--surface-elevated)] shadow-2xl p-2 space-y-1">
-                  {resourceItems.map((res) => (
-                    <button
-                      key={res.id}
-                      type="button"
-                      onClick={res.action}
-                      className="group flex w-full items-start gap-2.5 rounded-[16px] px-3 py-2.5 text-left hover:bg-[var(--surface-secondary)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                    >
-                      <span className="mt-0.5 shrink-0 text-[var(--fg-secondary)] group-hover:text-[var(--fg)] transition-colors">
-                        {res.icon}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] font-semibold text-[var(--fg)] truncate">
-                          {res.title}
-                        </span>
-                        <span className="mt-0.5 block text-xs font-normal text-[var(--fg-secondary)] truncate">
-                          {res.description}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
+                <div className="rounded-[24px] bg-[var(--surface-elevated)] shadow-2xl p-3 space-y-2.5">
+                  <div className="grid grid-cols-[240px_1fr_1fr] gap-2.5 items-stretch">
+                    {/* Column 1: Single Featured Blog with Large Illustration on Top (No title above, no subtagline) */}
+                    {featuredBlogPost && (
+                      <div className="rounded-[20px] bg-[var(--surface-secondary)]/80 dark:bg-[var(--surface)] p-3 flex flex-col justify-between gap-3">
+                        <div className="space-y-2.5">
+                          <BlogIllustration
+                            post={featuredBlogPost}
+                            className="aspect-[4/3] w-full rounded-[14px]"
+                          />
+                          <div className="px-0.5 text-sm font-semibold leading-snug text-[var(--fg)] line-clamp-2">
+                            {featuredBlogPost.title}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenBlogPost(featuredBlogPost.id)}
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-[13px] font-semibold text-[var(--accent-fg)] hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        >
+                          <span>Read article</span>
+                          <ArrowRight size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Column 2: Format & Integrations combined (selected links only, no subtaglines, tight spacing) */}
+                    <div className="flex flex-col justify-start gap-1 min-w-0 py-1">
+                      <div className="px-3 pb-1 text-xs font-mono font-medium uppercase tracking-wider text-[var(--fg-secondary)]">
+                        Format & Integrations
+                      </div>
+                      {FORMAT_INTEGRATION_LINKS.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleOpenDoc(item.docPage)}
+                          className="group flex w-full min-w-0 items-center gap-2.5 rounded-full px-3 py-2 text-left hover:bg-[var(--surface-secondary)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        >
+                          <span className="shrink-0 text-[var(--fg-secondary)] group-hover:text-[var(--fg)] transition-colors">
+                            {item.icon}
+                          </span>
+                          <span className="min-w-0 flex-1 text-sm font-medium text-[var(--fg)] truncate">
+                            {item.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Column 3: Quick Access (no subtaglines, tight spacing) */}
+                    <div className="flex flex-col justify-start gap-1 min-w-0 py-1">
+                      <div className="px-3 pb-1 text-xs font-mono font-medium uppercase tracking-wider text-[var(--fg-secondary)]">
+                        Quick Access
+                      </div>
+                      {quickAccessLinks.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={item.action}
+                          className="group flex w-full min-w-0 items-center gap-2.5 rounded-full px-3 py-2 text-left hover:bg-[var(--surface-secondary)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        >
+                          <span className="shrink-0 text-[var(--fg-secondary)] group-hover:text-[var(--fg)] transition-colors">
+                            {item.icon}
+                          </span>
+                          <span className="min-w-0 flex-1 text-sm font-medium text-[var(--fg)] truncate">
+                            {item.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Bottom Bar: Explore Blog */}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenBlogPost(null)}
+                    className="flex w-full items-center justify-between rounded-full bg-[var(--surface-secondary)]/80 hover:bg-[var(--surface-secondary)] px-4 py-2.5 text-sm font-semibold text-[var(--fg)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  >
+                    <span>Browse all blog articles</span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
                 </div>
               </div>
             )}
@@ -562,7 +792,7 @@ export const Header: React.FC<HeaderProps> = ({
             href="#docs"
             onClick={(e) => {
               e.preventDefault();
-              handleNav('docs');
+              handleOpenDoc('introduction');
             }}
             aria-current={activeRoute === 'docs' ? 'page' : undefined}
             className={`inline-flex items-center rounded-full px-2.5 xl:px-4 py-1.5 text-sm xl:text-[15px] whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
@@ -574,17 +804,24 @@ export const Header: React.FC<HeaderProps> = ({
             Docs
           </a>
         </nav>
+        )}
 
         {/* Zone 3: Icon-only (Search, Theme, Donate) + Primary I have key CTA */}
-        <div className="flex lg:justify-self-end items-center gap-0.5 sm:gap-1 xl:gap-2 shrink-0">
+        <div className="flex xl:justify-self-end items-center gap-0.5 sm:gap-1 xl:gap-2 shrink-0">
           <button
+            ref={searchButtonRef}
             type="button"
-            onClick={onOpenSearch}
-            aria-label="Search icons"
+            onClick={() => onToggleSearch()}
+            aria-label={searchOpen ? 'Close search' : 'Search icons'}
+            aria-expanded={searchOpen}
             title="Search icons (⌘K)"
-            className="inline-flex h-9 w-9 xl:h-10 xl:w-10 items-center justify-center rounded-full text-[var(--fg-secondary)] hover:text-[var(--fg)] hover:bg-[var(--surface-secondary)]/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className={`inline-flex h-9 w-9 xl:h-10 xl:w-10 items-center justify-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+              searchOpen
+                ? 'bg-[var(--surface-secondary)] text-[var(--fg)]'
+                : 'text-[var(--fg-secondary)] hover:text-[var(--fg)] hover:bg-[var(--surface-secondary)]/70'
+            }`}
           >
-            <Search size={18} aria-hidden="true" />
+            {searchOpen ? <X size={18} aria-hidden="true" /> : <Search size={18} aria-hidden="true" />}
           </button>
 
           <button
@@ -644,6 +881,83 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Mobile / Tablet Inline Search Bar (inside Header frame) */}
+      {searchOpen && (
+        <div ref={mobileSearchRef} className="lg:hidden px-3 sm:px-4 pb-3 space-y-2.5">
+          <form
+            onSubmit={handleSearchSubmit}
+            role="search"
+            aria-label="Mobile navbar icon search"
+            className="flex items-center gap-2 rounded-full bg-[var(--surface-secondary)] px-3.5 py-2"
+          >
+            <Search size={16} aria-hidden="true" className="shrink-0 text-[var(--fg-secondary)]" />
+            <input
+              ref={mobileSearchInputRef}
+              type="text"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder={`Search ${ICONS.length} icons...`}
+              aria-label="Search icons in navbar"
+              className="flex-1 min-w-0 bg-transparent text-sm font-normal text-[var(--fg)] placeholder:text-[var(--fg-muted)] focus:outline-none"
+            />
+            <span className="shrink-0 text-xs font-mono font-normal text-[var(--fg-secondary)] tabular-nums">
+              {searchMatches.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => onToggleSearch(false)}
+              aria-label="Close navbar search"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--fg-secondary)] hover:text-[var(--fg)] cursor-pointer"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </form>
+
+          <div className="rounded-[20px] bg-[var(--surface-elevated)] shadow-xl p-2.5 space-y-2">
+            {visibleSearchMatches.length > 0 ? (
+              <div className="grid grid-cols-2 gap-1.5 max-h-[220px] overflow-y-auto">
+                {visibleSearchMatches.slice(0, 6).map((icon) => (
+                  <button
+                    key={icon.name}
+                    type="button"
+                    onClick={() => handlePickSearchedIcon(icon)}
+                    className="flex items-center gap-2 rounded-[14px] bg-[var(--surface-secondary)]/65 hover:bg-[var(--surface-secondary)] px-2.5 py-2 text-left cursor-pointer"
+                  >
+                    <IconGlyph
+                      icon={icon}
+                      styleType={customization.style}
+                      corner={customization.corner}
+                      size={16}
+                      strokeWidth={customization.strokeWidth}
+                      className="shrink-0 text-[var(--fg)]"
+                    />
+                    <span className="min-w-0 flex-1 text-[13px] font-medium text-[var(--fg)] truncate">
+                      {icon.displayName}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="py-4 text-center text-sm font-normal text-[var(--fg-secondary)]">
+                No icons matched "{searchText}".
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                onSearchInExplorer(searchText);
+                onToggleSearch(false);
+              }}
+              className="flex w-full items-center justify-between rounded-full bg-[var(--surface-secondary)] px-3.5 py-2 text-[13px] font-semibold text-[var(--fg)] cursor-pointer"
+            >
+              <span>View {searchMatches.length} in Explorer</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile / Tablet Navigation Drawer */}
       {mobileMenuOpen && (
@@ -710,7 +1024,7 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
             }`}
           >
-            <span>Example</span>
+            <span>Use Case</span>
           </a>
 
           <a
@@ -729,13 +1043,17 @@ export const Header: React.FC<HeaderProps> = ({
             <span>Pricing</span>
           </a>
 
-          {/* Resources Expandable */}
+          {/* Resources (Format, Integrations, 1 Illustrated Blog) Expandable */}
           <div>
             <button
               type="button"
               onClick={() => setMobileResourcesOpen((prev) => !prev)}
               aria-expanded={mobileResourcesOpen}
-              className="flex w-full items-center justify-between rounded-full px-3 py-2 text-[15px] font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)] cursor-pointer"
+              className={`flex w-full items-center justify-between rounded-full px-3 py-2 text-[15px] cursor-pointer ${
+                activeRoute === 'blog'
+                  ? 'font-semibold text-[var(--fg)] bg-[var(--surface-secondary)]'
+                  : 'font-medium text-[var(--fg-secondary)] hover:text-[var(--fg)]'
+              }`}
             >
               <span>Resources</span>
               <ChevronDown
@@ -746,18 +1064,49 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
 
             {mobileResourcesOpen && (
-              <div className="mt-1.5 mb-2 rounded-[20px] bg-[var(--surface-secondary)]/60 p-2 space-y-1">
-                {resourceItems.map((res) => (
+              <div className="mt-1.5 mb-2 rounded-[20px] bg-[var(--surface-secondary)]/60 p-2.5 space-y-2.5">
+                {featuredBlogPost && (
                   <button
-                    key={res.id}
                     type="button"
-                    onClick={res.action}
-                    className="flex w-full items-center gap-2.5 rounded-full px-3 py-2 text-left text-[13px] font-medium text-[var(--fg)] hover:bg-[var(--surface-secondary)] cursor-pointer"
+                    onClick={() => handleOpenBlogPost(featuredBlogPost.id)}
+                    className="w-full overflow-hidden rounded-[16px] bg-[var(--surface-elevated)] text-left cursor-pointer"
                   >
-                    <span className="text-[var(--fg-secondary)] shrink-0">{res.icon}</span>
-                    <span className="truncate">{res.title}</span>
+                    <BlogIllustration post={featuredBlogPost} className="aspect-[4/3] w-full" />
+                    <div className="p-3">
+                      <span className="block text-sm font-semibold leading-snug text-[var(--fg)]">
+                        {featuredBlogPost.title}
+                      </span>
+                    </div>
                   </button>
-                ))}
+                )}
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDoc('format-web')}
+                    className="flex items-center gap-2 rounded-full bg-[var(--surface-elevated)] px-3 py-2 text-left text-[13px] font-medium text-[var(--fg)] cursor-pointer"
+                  >
+                    <Layers size={14} aria-hidden="true" className="shrink-0 text-[var(--fg-secondary)]" />
+                    <span>Format</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDoc('integration-cli')}
+                    className="flex items-center gap-2 rounded-full bg-[var(--surface-elevated)] px-3 py-2 text-left text-[13px] font-medium text-[var(--fg)] cursor-pointer"
+                  >
+                    <Cpu size={14} aria-hidden="true" className="shrink-0 text-[var(--fg-secondary)]" />
+                    <span>Integrations</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenBlogPost(null)}
+                  className="flex w-full items-center justify-between rounded-full bg-[var(--surface-elevated)] px-3.5 py-2 text-[13px] font-semibold text-[var(--fg)] cursor-pointer"
+                >
+                  <span>Browse all blog articles</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </button>
               </div>
             )}
           </div>
@@ -766,7 +1115,7 @@ export const Header: React.FC<HeaderProps> = ({
             href="#docs"
             onClick={(e) => {
               e.preventDefault();
-              handleNav('docs');
+              handleOpenDoc('introduction');
             }}
             aria-current={activeRoute === 'docs' ? 'page' : undefined}
             className={`flex w-full items-center justify-between rounded-full px-3 py-2 text-[15px] transition-colors cursor-pointer ${
